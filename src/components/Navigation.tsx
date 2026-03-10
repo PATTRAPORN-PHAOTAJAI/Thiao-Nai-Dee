@@ -1,6 +1,7 @@
 import { User as UserIcon, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import { AuthModal } from './AuthModal'; // 1. เพิ่มการนำเข้า AuthModal
 
 type NavigationProps = {
   currentPage: string;
@@ -11,11 +12,23 @@ type NavigationProps = {
 
 export function Navigation({ currentPage, onNavigate, onSearch, onAuthClick }: NavigationProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false); // 2. เพิ่ม State สำหรับจัดการเปิด-ปิด Modal
   const { user } = useAuth();
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     onSearch(searchQuery);
+  };
+
+  // 3. สร้างฟังก์ชันแยกเพื่อจัดการการคลิกปุ่มไอคอนรูปคน
+  const handleUserClick = () => {
+    if (user) {
+      // ถ้ามีผู้ใช้ล็อกอินอยู่แล้ว ให้เรียกใช้ onAuthClick (เช่น พาไปหน้าโปรไฟล์)
+      onAuthClick();
+    } else {
+      // ถ้ายังไม่ล็อกอิน ให้เปิดหน้าต่างเข้าสู่ระบบ
+      setIsAuthModalOpen(true);
+    }
   };
 
   const navItems = [
@@ -36,7 +49,7 @@ export function Navigation({ currentPage, onNavigate, onSearch, onAuthClick }: N
                   src="/image.png"
                   alt="Thiao Nai Dee Logo"
                   className="w-full h-full object-contain"
-                    />
+                />
               </div>
             </div>
           </div>
@@ -59,8 +72,8 @@ export function Navigation({ currentPage, onNavigate, onSearch, onAuthClick }: N
             </form>
 
             <button
-              onClick={onAuthClick}
-              className="text-gray-700 hover:text-gray-800"
+              onClick={handleUserClick} // 4. เปลี่ยนมาเรียกใช้ฟังก์ชันใหม่ที่เราเพิ่งสร้าง
+              className="text-gray-700 hover:text-gray-800 transition-colors"
               title={user ? 'โปรไฟล์' : 'เข้าสู่ระบบ'}
             >
               <UserIcon className="w-6 h-6" />
@@ -88,6 +101,12 @@ export function Navigation({ currentPage, onNavigate, onSearch, onAuthClick }: N
           </nav>
         </div>
       </div>
+
+      {/* 5. วาง Component AuthModal ไว้ด้านล่างสุด */}
+      <AuthModal 
+        isOpen={isAuthModalOpen} 
+        onClose={() => setIsAuthModalOpen(false)} 
+      />
     </div>
   );
 }
