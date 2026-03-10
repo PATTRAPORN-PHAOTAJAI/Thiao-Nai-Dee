@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { supabase } from '../lib/supabase'; // ตรวจสอบว่า path ถูกต้องตามโปรเจ็กต์ของคุณ
 
 type AuthModalProps = {
   isOpen: boolean;
@@ -15,22 +16,23 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp } = useAuth(); //
 
-  // 1. เพิ่ม useEffect เพื่อล้างค่า (Reset) เมื่อ Modal ถูกเปิดหรือปิด
+  // ล้างค่าเมื่อ Modal ถูกเปิดหรือปิด
   useEffect(() => {
     if (!isOpen) {
       setEmail('');
       setPassword('');
       setConfirmPassword('');
       setError('');
-      setIsLogin(true); // กลับไปหน้า 'เข้าสู่ระบบ' เสมอเมื่อปิด
+      setIsLogin(true);
       setLoading(false);
     }
   }, [isOpen]);
 
   if (!isOpen) return null;
 
+  // จัดการการ Login ด้วย Email/Password ปกติ
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -43,16 +45,14 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
     setLoading(true);
 
     try {
-      // 2. เปลี่ยนชื่อตัวแปร error ที่รับมาเป็น authError เพื่อป้องกันชื่อซ้ำกับ State
       const { error: authError } = isLogin
         ? await signIn(email, password)
         : await signUp(email, password);
 
       if (authError) {
         setError(authError.message);
-        setLoading(false); // 3. อัปเดต Loading เฉพาะตอนที่ทำงานพลาด
+        setLoading(false);
       } else {
-        // เมื่อสำเร็จ ไม่จำเป็นต้องสั่ง setLoading(false) เพราะ component กำลังจะถูกปิด
         onSuccess?.();
         onClose();
       }
@@ -62,7 +62,30 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
     }
   };
 
-  // 4. ฟังก์ชันสำหรับตรวจจับการคลิกที่พื้นหลังสีดำ
+  // ฟังก์ชันใหม่: จัดการ Google Login ผ่าน Supabase OAuth
+  const handleGoogleLogin = async () => {
+    try {
+      setLoading(true);
+      setError('');
+      
+      const { error: googleError } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          // กำหนด URL ที่จะให้ Google ตีกลับมา (ปกติคือหน้าแรกของเว็บคุณ)
+          redirectTo: window.location.origin, 
+        },
+      });
+
+      if (googleError) throw googleError;
+      
+      // หมายเหตุ: Supabase จะ redirect หน้าเว็บไปยัง Google ทันที
+      // การทำงานจะไปจบที่หน้า Google Login ของผู้ใช้
+    } catch (err: any) {
+      setError(err.message || 'ไม่สามารถเข้าสู่ระบบด้วย Google ได้');
+      setLoading(false);
+    }
+  };
+
   const handleBackdropClick = (e: React.MouseEvent) => {
     if (e.target === e.currentTarget) {
       onClose();
@@ -72,7 +95,7 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
   return (
     <div 
       className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
-      onClick={handleBackdropClick} // เพิ่ม event ควบคุมการคลิกพื้นหลัง
+      onClick={handleBackdropClick} //
     >
       <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6 relative">
         <button
@@ -88,9 +111,7 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              อีเมล
-            </label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">อีเมล</label>
             <input
               type="email"
               value={email}
@@ -101,9 +122,7 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              รหัสผ่าน
-            </label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">รหัสผ่าน</label>
             <input
               type="password"
               value={password}
@@ -116,9 +135,7 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
 
           {!isLogin && (
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                ยืนยันรหัสผ่าน
-              </label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">ยืนยันรหัสผ่าน</label>
               <input
                 type="password"
                 value={confirmPassword}
@@ -145,9 +162,36 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
           </button>
         </form>
 
+        {/* ส่วนแบ่ง (Divider) */}
+        <div className="mt-6">
+          <div className="relative mb-6">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-gray-300"></div>
+            </div>
+            <div className="relative flex justify-center text-sm">
+              <span className="px-2 bg-white text-gray-500">หรือ</span>
+            </div>
+          </div>
+
+          {/* ปุ่ม Google Login */}
+          <button
+            onClick={handleGoogleLogin}
+            type="button"
+            disabled={loading}
+            className="w-full flex items-center justify-center gap-3 bg-white border border-gray-300 py-2 px-4 rounded-lg hover:bg-gray-50 transition-colors text-gray-700 font-medium disabled:opacity-50"
+          >
+            <img 
+              src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" 
+              alt="Google" 
+              className="w-5 h-5" 
+            />
+            {isLogin ? 'เข้าสู่ระบบด้วย Google' : 'สมัครสมาชิกด้วย Google'}
+          </button>
+        </div>
+
         <div className="mt-4 text-center">
           <button
-            type="button" // เพิ่ม type="button" เพื่อไม่ให้เบราว์เซอร์เผลอคิดว่าเป็นปุ่ม Submit รูปแบบหนึ่ง
+            type="button"
             onClick={() => {
               setIsLogin(!isLogin);
               setError('');
